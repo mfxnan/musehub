@@ -111,7 +111,8 @@ static bool g_sidebar = true;
 static std::map<std::string, Session> g_sessions;
 static std::vector<HWND> g_acctBtns;
 static HWND g_title = nullptr, g_status = nullptr;
-static const int SIDEBAR_W = 224, TOPBAR_H = 46;
+static HFONT g_font=nullptr,g_fontB=nullptr,g_fontS=nullptr,g_fontTitle=nullptr;
+static const int SIDEBAR_W = 252, TOPBAR_H = 54;
 static const wchar_t* HOME_URL = L"https://muse.ai/";
 
 static std::wstring dataDir() {
@@ -421,28 +422,82 @@ static void enforceSessionCap(const std::string& keepId) {
     }
 }
 
-// ---------- UI ----------
+// ---------- UI (owner-drawn, bahasa desain APK: sky-blue) ----------
 enum { ID_ADD = 1001, ID_THEME, ID_HOME, ID_RELOAD, ID_BURGER, ID_PROXY, ID_RENAME, ID_DELETE, ID_ACCT = 2000 };
 static HWND mkBtn(HWND parent, const wchar_t* text, int id, int x, int y, int w, int h) {
-    return CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | BS_PUSHBUTTON,
+    HWND b=CreateWindowExW(0, L"BUTTON", text, WS_CHILD | WS_VISIBLE | BS_OWNERDRAW,
                            x, y, w, h, parent, (HMENU)(INT_PTR)id, g_inst, nullptr);
+    if(g_font) SendMessageW(b,WM_SETFONT,(WPARAM)g_font,TRUE);
+    return b;
 }
-static COLORREF colBg() { return g_dark ? RGB(22, 27, 34) : RGB(240, 248, 255); }
-static COLORREF colTop() { return RGB(125, 211, 252); } // sky blue seperti APK
-static COLORREF colText() { return g_dark ? RGB(230, 237, 243) : RGB(20, 30, 40); }
-
+struct Pal{ COLORREF bg,side,top1,top2,card,sel,selBorder,text,sub,accent,accentText,line; };
+static Pal pal(){
+ if(g_dark) return {RGB(15,23,32),RGB(19,30,43),RGB(14,116,180),RGB(56,189,248),RGB(27,41,58),RGB(23,58,86),RGB(56,189,248),RGB(241,245,249),RGB(148,178,205),RGB(56,189,248),RGB(8,47,73),RGB(38,58,78)};
+ return {RGB(248,251,255),RGB(234,245,255),RGB(56,189,248),RGB(125,211,252),RGB(255,255,255),RGB(219,242,255),RGB(14,165,233),RGB(15,42,67),RGB(90,125,155),RGB(2,132,199),RGB(255,255,255),RGB(203,230,248)};
+}
+static COLORREF colBg(){return pal().bg;}
+static COLORREF colText(){return pal().text;}
+static void roundRect(HDC dc,RECT r,int rad,COLORREF fill,COLORREF border){
+ HBRUSH b=CreateSolidBrush(fill); HPEN p=CreatePen(PS_SOLID,1,border);
+ HGDIOBJ ob=SelectObject(dc,b),op=SelectObject(dc,p);
+ RoundRect(dc,r.left,r.top,r.right,r.bottom,rad,rad);
+ SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(b);DeleteObject(p);
+}
+static COLORREF avatarColor(const std::string&id){
+ static const COLORREF c[]={RGB(14,165,233),RGB(99,102,241),RGB(236,72,153),RGB(245,158,11),RGB(16,185,129),RGB(139,92,246),RGB(239,68,68),RGB(20,184,166)};
+ unsigned h=0; for(char ch:id)h=h*31+(unsigned char)ch; return c[h%8];
+}
+static void drawItem(DRAWITEMSTRUCT* d){
+ Pal P=pal(); HDC dc=d->hDC; RECT r=d->rcItem; int id=(int)d->CtlID;
+ bool pressed=(d->itemState&ODS_SELECTED)!=0;
+ // latar panel di belakang tombol
+ HBRUSH bg=CreateSolidBrush(id==ID_BURGER||id==ID_HOME||id==ID_RELOAD?P.top2:P.side);
+ FillRect(dc,&r,bg);DeleteObject(bg);
+ SetBkMode(dc,TRANSPARENT);
+ wchar_t txt[256]; GetWindowTextW(d->hwndItem,txt,256);
+ if(id>=ID_ACCT&&id<ID_ACCT+500){
+   int idx=id-ID_ACCT; bool sel=idx==g_current;
+   RECT card{r.left+2,r.top+2,r.right-2,r.bottom-2};
+   roundRect(dc,card,16,sel?P.sel:P.card,sel?P.selBorder:P.line);
+   if(sel){RECT a{card.left,card.top+10,card.left+4,card.bottom-10};HBRUSH b=CreateSolidBrush(P.accent);FillRect(dc,&a,b);DeleteObject(b);}
+   // avatar lingkaran + inisial
+   RECT av{card.left+12,card.top+9,card.left+48,card.top+45};
+   HBRUSH ab=CreateSolidBrush(avatarColor(g_accounts[idx].id));HPEN ap=CreatePen(PS_SOLID,1,avatarColor(g_accounts[idx].id));
+   HGDIOBJ ob=SelectObject(dc,ab),op=SelectObject(dc,ap);Ellipse(dc,av.left,av.top,av.right,av.bottom);
+   SelectObject(dc,ob);SelectObject(dc,op);DeleteObject(ab);DeleteObject(ap);
+   std::wstring name=W(g_accounts[idx].display());
+   wchar_t ini[2]={name.empty()?L'?':(wchar_t)towupper(name[0]),0};
+   SetTextColor(dc,RGB(255,255,255));SelectObject(dc,g_fontB);
+   DrawTextW(dc,ini,-1,&av,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+   RECT nr{card.left+58,card.top+7,card.right-10,card.top+30};
+   SetTextColor(dc,P.text);SelectObject(dc,g_fontB);
+   DrawTextW(dc,name.c_str(),-1,&nr,DT_LEFT|DT_VCENTER|DT_SINGLELINE|DT_END_ELLIPSIS);
+   RECT sr{card.left+58,card.top+30,card.right-10,card.bottom-4};
+   std::wstring sub=g_accounts[idx].proxy.empty()?L"Tanpa proxy":L"Proxy aktif";
+   if(sel)sub+=L"  ·  aktif";
+   SetTextColor(dc,P.sub);SelectObject(dc,g_fontS);
+   DrawTextW(dc,sub.c_str(),-1,&sr,DT_LEFT|DT_VCENTER|DT_SINGLELINE);
+   return;
+ }
+ bool primary=(id==ID_ADD);
+ bool top=(id==ID_BURGER||id==ID_HOME||id==ID_RELOAD);
+ RECT card{r.left+2,r.top+2,r.right-2,r.bottom-2};
+ COLORREF fill=primary?P.accent:(top?RGB(255,255,255):P.card);
+ if(pressed)fill=primary?P.top1:P.sel;
+ roundRect(dc,card,top?12:14,fill,primary?P.accent:P.line);
+ SetTextColor(dc,primary?P.accentText:(top?RGB(3,65,105):P.text));
+ SelectObject(dc,primary||top?g_fontB:g_font);
+ DrawTextW(dc,txt,-1,&card,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
+}
 static void rebuildSidebar() {
     for (HWND b : g_acctBtns) DestroyWindow(b);
     g_acctBtns.clear();
     if (!g_sidebar) return;
-    int y = TOPBAR_H + 44;
+    int y = TOPBAR_H + 18;
     for (size_t i = 0; i < g_accounts.size(); i++) {
-        std::wstring label = (int)i == g_current ? L"● " : L"○ ";
-        label += W(g_accounts[i].display());
-        if (!g_accounts[i].proxy.empty()) label += L"  🌐";
-        HWND b = mkBtn(g_hwnd, label.c_str(), ID_ACCT + (int)i, 8, y, SIDEBAR_W - 16, 36);
+        HWND b = mkBtn(g_hwnd, W(g_accounts[i].display()).c_str(), ID_ACCT + (int)i, 12, y, SIDEBAR_W - 24, 56);
         g_acctBtns.push_back(b);
-        y += 42;
+        y += 64;
     }
     layout();
 }
@@ -450,20 +505,19 @@ static void layout() {
     if (!g_hwnd) return;
     RECT rc; GetClientRect(g_hwnd, &rc);
     int side = g_sidebar ? SIDEBAR_W : 0;
-    if (g_title) MoveWindow(g_title, 52, 8, 200, 30, TRUE);
-    if (g_status) MoveWindow(g_status, side + 8, rc.bottom - 24, rc.right - side - 16, 20, TRUE);
-    // tombol sidebar bawah
-    struct Pos { int id, y; };
-    // posisi diatur di WM_SIZE lewat EnumChildWindows sederhana: simpan via SetWindowPos di rebuild tidak cukup,
-    // jadi tombol aksi dibuat ulang posisinya di sini berdasarkan ID.
+    if (g_title) MoveWindow(g_title, 58, 10, 220, 34, TRUE);
+    HWND home=GetDlgItem(g_hwnd,ID_HOME),rel=GetDlgItem(g_hwnd,ID_RELOAD);
+    if(home)MoveWindow(home,rc.right-104,9,42,36,TRUE);
+    if(rel)MoveWindow(rel,rc.right-54,9,42,36,TRUE);
+    if (g_status) MoveWindow(g_status, side + 14, rc.bottom - 25, rc.right - side - 28, 20, TRUE);
     for (int id : {ID_ADD, ID_PROXY, ID_RENAME, ID_DELETE, ID_THEME}) {
         HWND b = GetDlgItem(g_hwnd, id);
         if (!b) continue;
         int idx = id == ID_ADD ? 0 : id == ID_PROXY ? 1 : id == ID_RENAME ? 2 : id == ID_DELETE ? 3 : 4;
         ShowWindow(b, g_sidebar ? SW_SHOW : SW_HIDE);
-        MoveWindow(b, 8, rc.bottom - 24 - (5 - idx) * 40, SIDEBAR_W - 16, 34, TRUE);
+        MoveWindow(b, 12, rc.bottom - 34 - (5 - idx) * 46, SIDEBAR_W - 24, 40, TRUE);
     }
-    RECT web{side, TOPBAR_H, rc.right, rc.bottom - 26};
+    RECT web{side, TOPBAR_H, rc.right, rc.bottom - 28};
     for (auto& kv : g_sessions) {
         if (!kv.second.ctrl) continue;
         bool active = g_current >= 0 && g_accounts[g_current].id == kv.first;
@@ -477,14 +531,13 @@ static void switchAccount(int idx) {
     g_current = idx;
     ensureSession(g_accounts[idx]);
     resumeSession(g_accounts[idx].id);
-    // akun lain: sembunyikan (layout) lalu bekukan; yang terlama ditutup
     for (auto& kv : g_sessions)
         if (kv.first != g_accounts[idx].id && kv.second.ctrl)
             kv.second.ctrl->put_IsVisible(FALSE);
     for (auto& kv : g_sessions)
         if (kv.first != g_accounts[idx].id) suspendSession(kv.first);
     enforceSessionCap(g_accounts[idx].id);
-    setStatus(W(g_accounts[idx].display()) + (g_accounts[idx].proxy.empty() ? L" · tanpa proxy" : L" · proxy " + W(g_accounts[idx].proxy)));
+    setStatus(W(g_accounts[idx].display()) + (g_accounts[idx].proxy.empty() ? L"  ·  tanpa proxy" : L"  ·  proxy aktif"));
     rebuildSidebar();
     layout();
     detectIdentity(g_accounts[idx].id);
@@ -535,16 +588,22 @@ static bool askInput(const wchar_t* title, const wchar_t* hint, const std::wstri
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     switch (m) {
     case WM_CREATE: {
-        mkBtn(h, L"☰", ID_BURGER, 8, 7, 38, 32);
-        g_title = CreateWindowExW(0, L"STATIC", L"MuseHub", WS_CHILD | WS_VISIBLE, 52, 8, 200, 30, h, nullptr, g_inst, nullptr);
-        mkBtn(h, L"⌂", ID_HOME, 260, 7, 42, 32);
-        mkBtn(h, L"⟳", ID_RELOAD, 308, 7, 42, 32);
-        mkBtn(h, L"+ Akun", ID_ADD, 8, 0, SIDEBAR_W - 16, 34);
-        mkBtn(h, L"🌐 Proxy akun ini", ID_PROXY, 8, 0, SIDEBAR_W - 16, 34);
-        mkBtn(h, L"✏ Nama akun", ID_RENAME, 8, 0, SIDEBAR_W - 16, 34);
-        mkBtn(h, L"🗑 Hapus akun", ID_DELETE, 8, 0, SIDEBAR_W - 16, 34);
-        mkBtn(h, L"🌙/☀ Tema", ID_THEME, 8, 0, SIDEBAR_W - 16, 34);
+        g_font=CreateFontW(-15,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        g_fontB=CreateFontW(-15,0,0,0,FW_SEMIBOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        g_fontS=CreateFontW(-12,0,0,0,FW_NORMAL,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        g_fontTitle=CreateFontW(-21,0,0,0,FW_BOLD,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+        mkBtn(h, L"☰", ID_BURGER, 10, 9, 42, 36);
+        g_title = CreateWindowExW(0, L"STATIC", L"MuseHub", WS_CHILD | WS_VISIBLE, 58, 10, 220, 34, h, nullptr, g_inst, nullptr);
+        SendMessageW(g_title,WM_SETFONT,(WPARAM)g_fontTitle,TRUE);
+        mkBtn(h, L"⌂", ID_HOME, 260, 9, 42, 36);
+        mkBtn(h, L"⟳", ID_RELOAD, 308, 9, 42, 36);
+        mkBtn(h, L"+  Tambah akun", ID_ADD, 12, 0, SIDEBAR_W - 24, 40);
+        mkBtn(h, L"🌐  Proxy akun ini", ID_PROXY, 12, 0, SIDEBAR_W - 24, 40);
+        mkBtn(h, L"✏  Nama akun", ID_RENAME, 12, 0, SIDEBAR_W - 24, 40);
+        mkBtn(h, L"🗑  Hapus akun", ID_DELETE, 12, 0, SIDEBAR_W - 24, 40);
+        mkBtn(h, L"◐  Tema gelap / terang", ID_THEME, 12, 0, SIDEBAR_W - 24, 40);
         g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 8, 0, 400, 20, h, nullptr, g_inst, nullptr);
+        SendMessageW(g_status,WM_SETFONT,(WPARAM)g_fontS,TRUE);
         SetTimer(h, 1, 30000, nullptr); // deteksi nama berkala (jarang = hemat CPU)
         return 0;
     }
@@ -564,19 +623,27 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (w == SIZE_RESTORED && g_current >= 0)
             resumeSession(g_accounts[g_current].id);
         layout(); return 0;
+    case WM_DRAWITEM: drawItem((DRAWITEMSTRUCT*)l); return TRUE;
     case WM_ERASEBKGND: {
-        HDC dc = (HDC)w; RECT rc; GetClientRect(h, &rc);
-        HBRUSH bg = CreateSolidBrush(colBg()); FillRect(dc, &rc, bg); DeleteObject(bg);
-        RECT top{0, 0, rc.right, TOPBAR_H};
-        HBRUSH tb = CreateSolidBrush(colTop()); FillRect(dc, &top, tb); DeleteObject(tb);
+        HDC dc = (HDC)w; RECT rc; GetClientRect(h, &rc); Pal P=pal();
+        HBRUSH bg = CreateSolidBrush(P.bg); FillRect(dc, &rc, bg); DeleteObject(bg);
+        if(g_sidebar){RECT side{0,TOPBAR_H,SIDEBAR_W,rc.bottom};HBRUSH sb=CreateSolidBrush(P.side);FillRect(dc,&side,sb);DeleteObject(sb);
+          RECT dv{SIDEBAR_W-1,TOPBAR_H,SIDEBAR_W,rc.bottom};HBRUSH db=CreateSolidBrush(P.line);FillRect(dc,&dv,db);DeleteObject(db);}
+        for(int x=0;x<rc.right;x++){int t=rc.right?x*255/rc.right:0;
+          COLORREF c=RGB(GetRValue(P.top1)+(GetRValue(P.top2)-GetRValue(P.top1))*t/255,
+                         GetGValue(P.top1)+(GetGValue(P.top2)-GetGValue(P.top1))*t/255,
+                         GetBValue(P.top1)+(GetBValue(P.top2)-GetBValue(P.top1))*t/255);
+          RECT col{x,0,x+1,TOPBAR_H};HBRUSH tb=CreateSolidBrush(c);FillRect(dc,&col,tb);DeleteObject(tb);}
+        RECT st{g_sidebar?SIDEBAR_W:0,rc.bottom-28,rc.right,rc.bottom};
+        HBRUSH stb=CreateSolidBrush(P.side);FillRect(dc,&st,stb);DeleteObject(stb);
         return 1;
     }
     case WM_CTLCOLORSTATIC: {
-        SetBkMode((HDC)w, TRANSPARENT);
-        SetTextColor((HDC)w, colText());
-        static HBRUSH br = nullptr;
-        if (br) DeleteObject(br);
-        br = CreateSolidBrush(colBg());
+        Pal P=pal(); SetBkMode((HDC)w, TRANSPARENT);
+        bool title=(HWND)l==g_title;
+        SetTextColor((HDC)w, title?RGB(255,255,255):P.sub);
+        static HBRUSH br=nullptr; if(br)DeleteObject(br);
+        br=CreateSolidBrush(title?P.top2:P.side);
         return (LRESULT)br;
     }
     case WM_COMMAND: {
@@ -584,7 +651,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         if (id >= ID_ACCT && id < ID_ACCT + 500) { switchAccount(id - ID_ACCT); return 0; }
         switch (id) {
         case ID_BURGER: g_sidebar = !g_sidebar; rebuildSidebar(); layout(); break;
-        case ID_THEME: g_dark = !g_dark; saveAccounts(); InvalidateRect(h, nullptr, TRUE); break;
+        case ID_THEME: g_dark = !g_dark; saveAccounts(); rebuildSidebar(); layout(); InvalidateRect(h, nullptr, TRUE); break;
         case ID_HOME: case ID_RELOAD: {
             if (g_current >= 0) {
                 auto it = g_sessions.find(g_accounts[g_current].id);
@@ -660,6 +727,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     g_inst = inst;
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     srand(GetTickCount());
     CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
     loadAccounts();
