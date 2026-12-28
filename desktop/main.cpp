@@ -23,6 +23,8 @@ __CRT_UUID_DECL(ICoreWebView2ExecuteScriptCompletedHandler,0x49511172,0xcc67,0x4
 __CRT_UUID_DECL(ICoreWebView2NavigationCompletedEventHandler,0xd33a35bf,0x1c49,0x4f98,0x93,0xab,0x00,0x6e,0x05,0x33,0xfe,0x1c)
 __CRT_UUID_DECL(ICoreWebView2CreateCoreWebView2ControllerCompletedHandler,0x6c4819f3,0xc9b7,0x4260,0x81,0x27,0xc9,0xf5,0xbd,0xe7,0xf6,0x8c)
 __CRT_UUID_DECL(ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler,0x4e8a3389,0xc9d8,0x4bd2,0xb6,0xb5,0x12,0x4f,0xee,0x6c,0xc1,0x4d)
+__CRT_UUID_DECL(ICoreWebView2_3,0xa0d6df20,0x3b92,0x416d,0xaa,0x0c,0x43,0x7a,0x9c,0x72,0x78,0x57)
+__CRT_UUID_DECL(ICoreWebView2TrySuspendCompletedHandler,0x00f206a7,0x9d17,0x4605,0x91,0xf6,0x4e,0x8e,0x4d,0xe1,0x92,0xe3)
 #endif
 
 
@@ -92,7 +94,13 @@ struct Session {
     ICoreWebView2Controller* ctrl = nullptr;
     ICoreWebView2* web = nullptr;
     bool creating = false;
+    bool suspended = false;
+    DWORD lastUsed = 0;
 };
+// Batas sesi hidup bersamaan: akun aktif + 1 sebelumnya (suspended).
+// Akun lain ditutup total (proses Chromium-nya mati, RAM bebas);
+// login tetap tersimpan di folder profil, dibuka lagi = muat ulang.
+static const int MAX_LIVE_SESSIONS = 2;
 
 static HWND g_hwnd = nullptr;
 static HINSTANCE g_inst = nullptr;
@@ -280,7 +288,17 @@ struct CtrlDone : CallbackBase<ICoreWebView2CreateCoreWebView2ControllerComplete
         s.creating = false;
         if (FAILED(hr) || !ctrl) { setStatus(L"WebView2 gagal dibuat. Pastikan runtime WebView2 terpasang."); return S_OK; }
         s.ctrl = ctrl; ctrl->AddRef();
+        s.lastUsed = GetTickCount();
         ctrl->get_CoreWebView2(&s.web);
+        {   // matikan fitur yang tidak perlu (hemat proses/CPU kecil)
+            ICoreWebView2Settings* set = nullptr;
+            if (s.web && SUCCEEDED(s.web->get_Settings(&set)) && set) {
+                set->put_IsStatusBarEnabled(FALSE);
+                set->put_AreDevToolsEnabled(FALSE);
+                set->put_IsBuiltInErrorPageEnabled(TRUE);
+                set->Release();
+            }
+        }
         if (s.web) {
             auto* nav = new NavDone(); nav->id = id;
             EventRegistrationToken tok;
@@ -332,7 +350,19 @@ static void ensureSession(const Account& a) {
     CreateDirectoryW((dataDir() + L"\\profiles").c_str(), nullptr);
     CreateDirectoryW(profile.c_str(), nullptr);
     auto* opts = new EnvOptions();
-    opts->args = proxyArg(a.proxy);
+    // Flag hemat RAM/CPU yang aman untuk satu halaman SPA:
+    // 1 renderer per environment, cache disk dibatasi 32MB,
+    // fitur latar belakang yang tidak dipakai dimatikan.
+    opts->args = L"--renderer-process-limit=1"
+                 L" --disk-cache-size=33554432"
+                 L" --media-cache-size=8388608"
+                 L" --disable-features=Translate,MediaRouter,OptimizationHints,AutofillServerCommunication,InterestFeedContentSuggestions"
+                 L" --disable-background-networking"
+                 L" --disable-component-update"
+                 L" --disable-domain-reliability"
+                 L" --no-first-run";
+    std::wstring px = proxyArg(a.proxy);
+    if (!px.empty()) opts->args += L" " + px;
     auto* cb = new EnvDone(); cb->id = a.id;
     HRESULT hr = loadLoader() ? g_createEnv(nullptr, profile.c_str(), opts, cb) : E_FAIL;
     if (FAILED(hr)) { s.creating = false; setStatus(L"WebView2 runtime tidak ditemukan."); }
@@ -346,6 +376,49 @@ static void closeSession(const std::string& id) {
     if (it->second.ctrl) it->second.ctrl->Release();
     if (it->second.env) it->second.env->Release();
     g_sessions.erase(it);
+}
+
+struct SuspendDone : CallbackBase<ICoreWebView2TrySuspendCompletedHandler> {
+    std::string id;
+    HRESULT STDMETHODCALLTYPE Invoke(HRESULT hr, BOOL success) override {
+        auto it = g_sessions.find(id);
+        if (it != g_sessions.end()) it->second.suspended = SUCCEEDED(hr) && success;
+        return S_OK;
+    }
+};
+// Bekukan renderer akun tidak aktif: JS/timer berhenti, memori
+// dilepas Chromium. Syarat WebView2: controller harus tidak visible.
+static void suspendSession(const std::string& id) {
+    auto it = g_sessions.find(id);
+    if (it == g_sessions.end() || !it->second.web || it->second.suspended) return;
+    ICoreWebView2_3* w3 = nullptr;
+    if (SUCCEEDED(it->second.web->QueryInterface(__uuidof(ICoreWebView2_3), (void**)&w3)) && w3) {
+        auto* cb = new SuspendDone(); cb->id = id;
+        w3->TrySuspend(cb);
+        cb->Release(); w3->Release();
+    }
+}
+static void resumeSession(const std::string& id) {
+    auto it = g_sessions.find(id);
+    if (it == g_sessions.end() || !it->second.web) return;
+    ICoreWebView2_3* w3 = nullptr;
+    if (SUCCEEDED(it->second.web->QueryInterface(__uuidof(ICoreWebView2_3), (void**)&w3)) && w3) {
+        w3->Resume(); w3->Release();
+    }
+    it->second.suspended = false;
+    it->second.lastUsed = GetTickCount();
+}
+// Tutup sesi terlama sampai jumlah hidup <= MAX_LIVE_SESSIONS.
+static void enforceSessionCap(const std::string& keepId) {
+    while ((int)g_sessions.size() > MAX_LIVE_SESSIONS) {
+        std::string oldest; DWORD oldestT = MAXDWORD;
+        for (auto& kv : g_sessions) {
+            if (kv.first == keepId) continue;
+            if (kv.second.lastUsed < oldestT) { oldestT = kv.second.lastUsed; oldest = kv.first; }
+        }
+        if (oldest.empty()) break;
+        closeSession(oldest);
+    }
 }
 
 // ---------- UI ----------
@@ -403,6 +476,14 @@ static void switchAccount(int idx) {
     if (idx < 0 || idx >= (int)g_accounts.size()) return;
     g_current = idx;
     ensureSession(g_accounts[idx]);
+    resumeSession(g_accounts[idx].id);
+    // akun lain: sembunyikan (layout) lalu bekukan; yang terlama ditutup
+    for (auto& kv : g_sessions)
+        if (kv.first != g_accounts[idx].id && kv.second.ctrl)
+            kv.second.ctrl->put_IsVisible(FALSE);
+    for (auto& kv : g_sessions)
+        if (kv.first != g_accounts[idx].id) suspendSession(kv.first);
+    enforceSessionCap(g_accounts[idx].id);
     setStatus(W(g_accounts[idx].display()) + (g_accounts[idx].proxy.empty() ? L" · tanpa proxy" : L" · proxy " + W(g_accounts[idx].proxy)));
     rebuildSidebar();
     layout();
@@ -464,13 +545,25 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         mkBtn(h, L"🗑 Hapus akun", ID_DELETE, 8, 0, SIDEBAR_W - 16, 34);
         mkBtn(h, L"🌙/☀ Tema", ID_THEME, 8, 0, SIDEBAR_W - 16, 34);
         g_status = CreateWindowExW(0, L"STATIC", L"", WS_CHILD | WS_VISIBLE, 8, 0, 400, 20, h, nullptr, g_inst, nullptr);
-        SetTimer(h, 1, 8000, nullptr); // deteksi nama berkala
+        SetTimer(h, 1, 30000, nullptr); // deteksi nama berkala (jarang = hemat CPU)
         return 0;
     }
     case WM_TIMER:
-        if (g_current >= 0) detectIdentity(g_accounts[g_current].id);
+        if (g_current >= 0 && g_accounts[g_current].detected.empty())
+            detectIdentity(g_accounts[g_current].id);
         return 0;
-    case WM_SIZE: layout(); return 0;
+    case WM_SIZE:
+        if (w == SIZE_MINIMIZED) {
+            // jendela diminimalkan: bekukan semua renderer
+            for (auto& kv : g_sessions) {
+                if (kv.second.ctrl) kv.second.ctrl->put_IsVisible(FALSE);
+                suspendSession(kv.first);
+            }
+            return 0;
+        }
+        if (w == SIZE_RESTORED && g_current >= 0)
+            resumeSession(g_accounts[g_current].id);
+        layout(); return 0;
     case WM_ERASEBKGND: {
         HDC dc = (HDC)w; RECT rc; GetClientRect(h, &rc);
         HBRUSH bg = CreateSolidBrush(colBg()); FillRect(dc, &rc, bg); DeleteObject(bg);
