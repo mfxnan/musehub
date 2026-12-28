@@ -1,0 +1,89 @@
+plugins {
+    id "com.android.application"
+}
+
+// Signing permanen (opsional): bila signing/signing.properties ada di
+// folder induk proyek (../signing dari root proyek) atau di root proyek
+// (../signing dari folder app), build debug DAN release ditandatangani
+// kunci permanen itu agar APK update bisa ditimpa di atas versi lama.
+// Folder signing/ tidak ikut arsip source/git. Bila tidak ada, fallback
+// ke debug keystore bawaan Android.
+def signingPropsFile = [
+        rootProject.file("../signing/signing.properties"),
+        file("../signing/signing.properties")
+].find { it.isFile() }
+def signingProps = new Properties()
+if (signingPropsFile != null) {
+    signingPropsFile.withInputStream { signingProps.load(it) }
+}
+
+android {
+    namespace "com.mfxnan.musemulti"
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.mfxnan.musemulti"
+        minSdk 26
+        targetSdk 34
+        versionCode 9
+        versionName "1.8"
+
+        // Mesin proxy Xray resmi hanya disertakan untuk arm64-v8a.
+        ndk {
+            abiFilters "arm64-v8a"
+        }
+    }
+
+    signingConfigs {
+        if (signingPropsFile != null) {
+            permanent {
+                storeFile new File(signingPropsFile.parentFile,
+                        signingProps.getProperty("storeFile"))
+                storePassword signingProps.getProperty("storePassword")
+                keyAlias signingProps.getProperty("keyAlias")
+                keyPassword signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            minifyEnabled false
+            if (signingPropsFile != null) {
+                signingConfig signingConfigs.permanent
+            }
+        }
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+            if (signingPropsFile != null) {
+                signingConfig signingConfigs.permanent
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // libxray.so adalah executable PIE; harus diekstrak agar bisa
+            // dijalankan sebagai proses anak.
+            useLegacyPackaging true
+        }
+    }
+}
+
+dependencies {
+    implementation "androidx.webkit:webkit:1.11.0"
+    testImplementation "junit:junit:4.13.2"
+}
+
+// Kompilasi in-process: lingkungan build tertentu memblokir socket worker
+// daemon Gradle; fork=false membuat javac berjalan di proses Gradle.
+tasks.withType(JavaCompile).configureEach {
+    options.fork = false
+    options.incremental = false
+}

@@ -1,0 +1,11 @@
+*.keystore
+signing/
+local.properties
+**/build/
+.gradle/
+local-repo/
+*.apk
+*.exe
+desktop/third-party/
+desktop/loader_dll.h
+android/app/src/main/jniLibs/
