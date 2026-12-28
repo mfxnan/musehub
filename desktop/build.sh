@@ -15,5 +15,5 @@ python3 gen_loader.py third-party/webview2/build/native/x64/WebView2Loader.dll l
   -Iinclude -Ithird-party/webview2/build/native/include \
   main.cpp \
   -o MuseHub.exe -Wl,--subsystem,windows \
-  -lole32 -luser32 -lgdi32 -ladvapi32 -lshell32
+  -lole32 -luser32 -lgdi32 -lgdiplus -ladvapi32 -lshell32
 echo "OK: MuseHub.exe"
