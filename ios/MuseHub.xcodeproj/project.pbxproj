@@ -1,0 +1,20 @@
+// !$*UTF8*$!
+{archiveVersion = 1; classes = {}; objectVersion = 56; objects = {
+AA0000000000000000000001 /* App.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000002 /* App.swift */; };
+AA0000000000000000000002 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
+AA0000000000000000000015 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AA0000000000000000000016 /* Assets.xcassets */; };
+AA0000000000000000000016 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+AA0000000000000000000017 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000015); runOnlyForDeploymentPostprocessing = 0; };
+AA0000000000000000000003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+AA0000000000000000000004 /* MuseHub.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MuseHub.app; sourceTree = BUILT_PRODUCTS_DIR; };
+AA0000000000000000000005 = {isa = PBXGroup; children = (AA0000000000000000000006, AA0000000000000000000007); sourceTree = "<group>"; };
+AA0000000000000000000006 /* MuseHub */ = {isa = PBXGroup; children = (AA0000000000000000000002, AA0000000000000000000003, AA0000000000000000000016); path = MuseHub; sourceTree = "<group>"; };
+AA0000000000000000000007 /* Products */ = {isa = PBXGroup; children = (AA0000000000000000000004); name = Products; sourceTree = "<group>"; };
+AA0000000000000000000008 /* MuseHub */ = {isa = PBXNativeTarget; buildConfigurationList = AA0000000000000000000009; buildPhases = (AA0000000000000000000010, AA0000000000000000000017); buildRules = (); dependencies = (); name = MuseHub; productName = MuseHub; productReference = AA0000000000000000000004; productType = "com.apple.product-type.application"; };
+AA0000000000000000000009 = {isa = XCConfigurationList; buildConfigurations = (AA0000000000000000000011); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+AA0000000000000000000010 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (AA0000000000000000000001); runOnlyForDeploymentPostprocessing = 0; };
+AA0000000000000000000011 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; CODE_SIGNING_ALLOWED = NO; CODE_SIGNING_REQUIRED = NO; INFOPLIST_FILE = MuseHub/Info.plist; IPHONEOS_DEPLOYMENT_TARGET = 17.0; MARKETING_VERSION = 2.3; CURRENT_PROJECT_VERSION = 14; PRODUCT_BUNDLE_IDENTIFIER = com.mfxnan.musehub; PRODUCT_NAME = MuseHub; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; }; name = Release; };
+AA0000000000000000000012 /* Project object */ = {isa = PBXProject; attributes = {LastSwiftUpdateCheck = 1500;}; buildConfigurationList = AA0000000000000000000013; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; hasScannedForEncodings = 0; knownRegions = (en); mainGroup = AA0000000000000000000005; productRefGroup = AA0000000000000000000007; projectDirPath = ""; projectRoot = ""; targets = (AA0000000000000000000008); };
+AA0000000000000000000013 = {isa = XCConfigurationList; buildConfigurations = (AA0000000000000000000014); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+AA0000000000000000000014 /* Release */ = {isa = XCBuildConfiguration; buildSettings = {IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0;}; name = Release; };
+}; rootObject = AA0000000000000000000012; }
