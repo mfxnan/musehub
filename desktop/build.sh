@@ -11,9 +11,10 @@ if [ ! -f third-party/webview2/build/native/include/WebView2.h ]; then
   (cd third-party && mkdir -p webview2 && cd webview2 && unzip -q -o ../webview2.zip)
 fi
 python3 gen_loader.py third-party/webview2/build/native/x64/WebView2Loader.dll loader_dll.h
+"$ZIG" rc /fo musehub_res.res musehub.rc
 "$ZIG" c++ -target x86_64-windows-gnu -O2 -s -std=c++17 \
   -Iinclude -Ithird-party/webview2/build/native/include \
-  main.cpp \
+  main.cpp musehub_res.res \
   -o MuseHub.exe -Wl,--subsystem,windows \
   -lole32 -luser32 -lgdi32 -lgdiplus -ladvapi32 -lshell32
 echo "OK: MuseHub.exe"

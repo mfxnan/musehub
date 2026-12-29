@@ -9,3 +9,4 @@ local-repo/
 desktop/third-party/
 desktop/loader_dll.h
 android/app/src/main/jniLibs/
+*.res

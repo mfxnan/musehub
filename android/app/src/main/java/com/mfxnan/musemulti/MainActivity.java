@@ -298,8 +298,8 @@ public class MainActivity extends Activity {
             colorAccent = Color.parseColor("#7C9EFF");
             colorChip = Color.parseColor("#2A2A2A");
             // Biru langit varian gelap: tetap terasa langit, tidak menyilaukan.
-            colorSky = Color.parseColor("#205A75");
-            colorSkySoft = Color.parseColor("#173F52");
+            colorSky = Color.parseColor("#2E7CA6");
+            colorSkySoft = Color.parseColor("#1E4E66");
         } else {
             colorBg = Color.parseColor("#FFFFFF");
             colorSurface = Color.parseColor("#F5F5F7");
@@ -1150,7 +1150,6 @@ public class MainActivity extends Activity {
                 Math.min(200, currentAccount.zoomPercent + delta));
         data.saveAccounts();
         applyAccountDisplaySettings();
-        toast("Zoom akun ini: " + currentAccount.zoomPercent + "%");
     }
 
     // ---------------- akun ----------------

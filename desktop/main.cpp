@@ -1,4 +1,4 @@
-// MuseHub desktop v2.0 — C++ Win32 + WebView2 + GDI+, tanpa framework.
+// MuseHub desktop v2.1 — C++ Win32 + WebView2 + GDI+, tanpa framework.
 //
 // UI disamakan dengan APK MuseHub (referensi utama desain):
 //   bar atas sky (☰, judul, avatar+nama akun aktif, ikon tema),
@@ -6,7 +6,7 @@
 //   baris status proxy sky-soft, dock bawah sky 5 ikon
 //   (beranda, muat ulang, zoom-, zoom+, mode desktop/HP),
 //   menu akun klik kanan = long-press di APK.
-// Palet warna persis APK (sky #A8DDF5/#205A75 dst).
+// Palet warna persis APK (sky terang #A8DDF5, tema bawaan terang seperti APK).
 //
 // Ringan RAM/CPU: shell digambar native (GDI+), TIDAK ada proses
 // browser tambahan untuk UI. Sesi akun WebView2 dibatasi
@@ -46,7 +46,7 @@ __CRT_UUID_DECL(ICoreWebView2TrySuspendCompletedHandler,0x00f206a7,0x9d17,0x4605
 __CRT_UUID_DECL(ICoreWebView2Settings2,0xee9a0f68,0xf46c,0x4e32,0xac,0x23,0xef,0x8c,0xac,0x22,0x4d,0x2a)
 #endif
 
-static const wchar_t* APP_VERSION = L"2.0";
+static const wchar_t* APP_VERSION = L"2.1";
 static const wchar_t* HOME_URL = L"https://muse.ai/";
 static const wchar_t* MOBILE_UA =
     L"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
@@ -155,7 +155,7 @@ static HWND g_hwnd = nullptr;
 static HINSTANCE g_inst = nullptr;
 static std::vector<Account> g_accounts;
 static int g_current = -1;
-static bool g_dark = true;
+static bool g_dark = false;   // bawaan terang sky-blue, sama seperti APK
 static bool g_sidebar = true;
 static double g_sideW = 292;        // lebar sidebar teranimasi (px logis)
 static int g_scroll = 0;            // scroll daftar akun (px logis)
@@ -176,7 +176,7 @@ static std::wstring dataDir() {
     return L".";
 }
 static void saveAccounts() {
-    std::string j = "{\"dark\":" + std::string(g_dark ? "true" : "false") +
+    std::string j = "{\"themeV\":1,\"dark\":" + std::string(g_dark ? "true" : "false") +
                     ",\"sidebar\":" + std::string(g_sidebar ? "true" : "false") +
                     ",\"accounts\":[";
     for (size_t i = 0; i < g_accounts.size(); i++) {
@@ -204,7 +204,9 @@ static void loadAccounts() {
     DWORD sz = GetFileSize(h, nullptr);
     std::string j(sz, 0); DWORD rd = 0;
     ReadFile(h, &j[0], sz, &rd, nullptr); CloseHandle(h);
-    g_dark = jsonBool(j, "dark", 0, true);
+    g_dark = (j.find("\"themeV\"") == std::string::npos)
+        ? false   // migrasi v2.0: default lama gelap -> terang sky-blue
+        : jsonBool(j, "dark", 0, false);
     g_sidebar = jsonBool(j, "sidebar", 0, true);
     size_t pos = 0;
     while (true) {
@@ -306,10 +308,6 @@ static void updateStatus() {
     auto& a = g_accounts[g_current];
     std::wstring s = a.proxy.empty() ? L"\u25CB Langsung" : L"\u25CF Proxy aktif";
     s += L"  \u00B7  " + W(a.display());
-    if (a.zoom != 1.0) {
-        wchar_t b[32]; wsprintfW(b, L"  \u00B7  zoom %d%%", (int)std::lround(a.zoom * 100));
-        s += b;
-    }
     setStatus(s);
 }
 
@@ -536,7 +534,7 @@ struct Pal { Color bg, surface, text, muted, accent, chip, sky, skySoft, danger;
 static Pal pal() {
     if (g_dark) return { Color(0xFF121212), Color(0xFF1E1E1E), Color(0xFFF2F2F2),
                          Color(0xFF9E9E9E), Color(0xFF7C9EFF), Color(0xFF2A2A2A),
-                         Color(0xFF205A75), Color(0xFF173F52), Color(0xFFFF6B6B) };
+                         Color(0xFF2E7CA6), Color(0xFF1E4E66), Color(0xFFFF6B6B) };
     return { Color(0xFFFFFFFF), Color(0xFFF5F5F7), Color(0xFF16161A),
              Color(0xFF6B6B70), Color(0xFF2F5BFF), Color(0xFFECECF1),
              Color(0xFFA8DDF5), Color(0xFFD6F0FC), Color(0xFFE5484D) };
@@ -1487,7 +1485,8 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE, LPSTR, int show) {
     WNDCLASSW wc{};
     wc.lpfnWndProc = WndProc; wc.hInstance = inst; wc.lpszClassName = L"MuseHubMain";
     wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-    wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
+    wc.hIcon = LoadIconW(inst, MAKEINTRESOURCEW(1));
+    if (!wc.hIcon) wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
     RegisterClassW(&wc);
     g_hwnd = CreateWindowExW(0, L"MuseHubMain", L"MuseHub",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1280, 820,

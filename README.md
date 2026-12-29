@@ -1,5 +1,7 @@
 # MuseHub
 
+![Icon MuseHub](icon/musehub-icon.svg)
+
 Pengelola banyak akun Muse untuk **Android** dan **Windows**, dengan sesi login terpisah per akun dan proxy per akun. Tampilan kedua platform sama: bar atas biru langit, sidebar daftar akun, dock bawah.
 
 ## Cara menjalankan
