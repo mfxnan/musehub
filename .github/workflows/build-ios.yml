@@ -5,7 +5,10 @@ on:
     paths: ["ios/**", ".github/workflows/build-ios.yml"]
 jobs:
   build:
-    runs-on: macos-latest
+    # macos-latest (arm64) kehabisan kapasitas: job dibatalkan ~15 menit
+    # tanpa pernah dapat runner. Pool Intel terpisah dan Xcode tetap bisa
+    # cross-compile arm64 untuk iphoneos.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - name: Ikon dari aset repo
