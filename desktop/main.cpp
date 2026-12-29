@@ -1,4 +1,4 @@
-// MuseHub desktop v2.2 — C++ Win32 + WebView2 + GDI+, tanpa framework.
+// MuseHub desktop v2.3 — C++ Win32 + WebView2 + GDI+, tanpa framework.
 //
 // UI disamakan dengan APK MuseHub (referensi utama desain):
 //   bar atas sky (☰, judul, avatar+nama akun aktif, ikon tema),
@@ -46,7 +46,7 @@ __CRT_UUID_DECL(ICoreWebView2TrySuspendCompletedHandler,0x00f206a7,0x9d17,0x4605
 __CRT_UUID_DECL(ICoreWebView2Settings2,0xee9a0f68,0xf46c,0x4e32,0xac,0x23,0xef,0x8c,0xac,0x22,0x4d,0x2a)
 #endif
 
-static const wchar_t* APP_VERSION = L"2.2";
+static const wchar_t* APP_VERSION = L"2.3";
 static const wchar_t* HOME_URL = L"https://muse.ai/";
 static const wchar_t* MOBILE_UA =
     L"Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 "
