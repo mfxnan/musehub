@@ -43,7 +43,15 @@ public final class AppData {
     }
 
     private void load() {
-        darkTheme = prefs.getBoolean("darkTheme", false);
+        // Migrasi sekali (v2.2): preferensi lama bisa terlanjur gelap
+        // sebelum default terang sky-blue ditegaskan. Paksa terang satu
+        // kali, lalu pilihan toggle pengguna dihormati seterusnya.
+        if (prefs.getInt("themeV", 0) < 1) {
+            darkTheme = false;
+            prefs.edit().putBoolean("darkTheme", false).putInt("themeV", 1).apply();
+        } else {
+            darkTheme = prefs.getBoolean("darkTheme", false);
+        }
         defaultProxyId = prefs.getString("defaultProxyId", DIRECT);
         autoSwitch = prefs.getBoolean("autoSwitch", true);
         pinHash = prefs.getString("pinHash", "");
