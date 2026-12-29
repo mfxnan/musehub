@@ -529,7 +529,7 @@ final class MainViewController: UIViewController, WKNavigationDelegate, UITableV
                                        preferredStyle: .alert)
             a2.addAction(UIAlertAction(title: "Batal", style: .cancel))
             a2.addAction(UIAlertAction(title: "Hapus", style: .destructive) { _ in
-                WKWebsiteDataStore.remove(forIdentifier: account.id) { }
+                WKWebsiteDataStore.remove(forIdentifier: account.id) { _ in }
                 Store.shared.accounts.removeAll { $0.id == account.id }
                 if Store.shared.accounts.isEmpty {
                     Store.shared.accounts = [Account(name: "Akun 1")]
